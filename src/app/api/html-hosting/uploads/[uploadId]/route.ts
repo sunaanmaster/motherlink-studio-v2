@@ -2,8 +2,8 @@
 // /api/html-hosting/uploads/[uploadId]
 //
 // PUT  ?part=N — raw bytes of one part of the gzipped file.
-// POST         — finish: JSON { title?, password? } (both only used
-//                for a new page). Verifies the file and publishes it.
+// POST         — finish: JSON { title?, password?, indexable? } (only
+//                used for a new page; indexable defaults to false). Verifies the file and publishes it.
 // ============================================================
 
 import { NextRequest } from 'next/server';
@@ -41,13 +41,17 @@ export async function POST(req: NextRequest, { params }: Context) {
     const body = (await req.json().catch(() => null)) ?? {};
     const password = body.password ? validatePassword(body.password) : null;
 
-    const { page, created } = await completeUpload(uploadId, caller, { title: body.title, password });
+    const { page, created } = await completeUpload(uploadId, caller, {
+      title: body.title,
+      password,
+      indexable: body.indexable === true,
+    });
     await logHostingActivity(
       caller,
       created ? LogAction.HTML_PAGE_DEPLOYED : LogAction.HTML_PAGE_UPDATED,
       page,
       created
-        ? { sizeBytes: page.sizeBytes, passwordProtected: Boolean(password) }
+        ? { sizeBytes: page.sizeBytes, passwordProtected: Boolean(password), indexable: page.indexable }
         : { changed: ['file'], sizeBytes: page.sizeBytes }
     );
 

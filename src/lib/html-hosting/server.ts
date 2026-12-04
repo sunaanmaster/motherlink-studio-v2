@@ -229,6 +229,8 @@ export interface StoredPage extends PasswordFields {
   chunkCount: number;
   /** Which upload's chunks hold the content. Null for pages stored before chunked uploads. */
   contentId: string | null;
+  /** Search engines may index the page and follow its links. Off unless the owner turns it on. */
+  indexable: boolean;
   ownerUid: string;
   ownerEmail: string;
   ownerName: string;
@@ -249,6 +251,7 @@ function fromDoc(id: string, data: DocumentData): StoredPage {
     sizeBytes: data.sizeBytes,
     chunkCount: data.chunkCount,
     contentId: data.contentId ?? null,
+    indexable: data.indexable === true,
     ownerUid: data.ownerUid,
     ownerEmail: data.ownerEmail,
     ownerName: data.ownerName,
@@ -269,6 +272,7 @@ export function toHostedPage(page: StoredPage, caller: Caller): HostedPage {
     fileName: page.fileName,
     sizeBytes: page.sizeBytes,
     hasPassword: Boolean(page.passwordHash),
+    indexable: page.indexable,
     ownerUid: page.ownerUid,
     ownerName: page.ownerName,
     createdAt: page.createdAt.toISOString(),
@@ -380,10 +384,12 @@ export async function updatePage(
     title?: string;
     /** string sets a new password, null removes it, undefined leaves it. */
     password?: string | null;
+    indexable?: boolean;
   }
 ): Promise<StoredPage> {
   const update: DocumentData = { updatedAt: FieldValue.serverTimestamp() };
   if (changes.title !== undefined) update.title = changes.title;
+  if (changes.indexable !== undefined) update.indexable = changes.indexable;
   if (changes.password !== undefined) Object.assign(update, passwordFields(changes.password));
   await pageRef(page.id).update(update);
   return (await getPage(page.id))!;
@@ -488,7 +494,7 @@ export async function saveUploadPart(
 export async function completeUpload(
   uploadId: string,
   caller: Caller,
-  options: { title: unknown; password: string | null }
+  options: { title: unknown; password: string | null; indexable: boolean }
 ): Promise<{ page: StoredPage; created: boolean }> {
   const upload = await getUpload(uploadId, caller);
   const docs = await loadChunks(upload.pageId, uploadId);
@@ -531,6 +537,7 @@ export async function completeUpload(
       ownerEmail: caller.email,
       ownerName: caller.name,
       ...passwordFields(options.password),
+      indexable: options.indexable,
       createdAt: FieldValue.serverTimestamp(),
     });
   }

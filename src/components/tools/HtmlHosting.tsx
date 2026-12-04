@@ -20,6 +20,8 @@ import {
   Pencil,
   Lock,
   RefreshCw,
+  Search,
+  SearchX,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -111,6 +113,7 @@ export default function HtmlHosting() {
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [password, setPassword] = useState('');
+  const [indexable, setIndexable] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<UploadProgress | null>(null);
@@ -168,7 +171,7 @@ export default function HtmlHosting() {
   // request to the server is capped at a few MB. Returns the saved page.
   const uploadFile = async (
     picked: File,
-    options: { pageId?: string; title?: string; password?: string }
+    options: { pageId?: string; title?: string; password?: string; indexable?: boolean }
   ): Promise<HostedPage> => {
     if (!/\.html?$/i.test(picked.name)) throw new Error('Only .html files can be hosted.');
     if (picked.size > MAX_HTML_BYTES) {
@@ -249,7 +252,11 @@ export default function HtmlHosting() {
       const { page } = await api(`/api/html-hosting/uploads/${uploadId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: options.title, password: options.password || undefined }),
+        body: JSON.stringify({
+          title: options.title,
+          password: options.password || undefined,
+          indexable: options.indexable === true,
+        }),
       });
       report(100, 'Done');
       return page;
@@ -280,12 +287,13 @@ export default function HtmlHosting() {
     setUploading(true);
     setError(null);
     try {
-      const page = await uploadFile(file, { title, password });
+      const page = await uploadFile(file, { title, password, indexable });
       setPages((prev) => [page, ...prev]);
       setDeployedId(page.id);
       setFile(null);
       setTitle('');
       setPassword('');
+      setIndexable(false);
       if (fileInput.current) fileInput.current.value = '';
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -360,6 +368,21 @@ export default function HtmlHosting() {
     const body = new FormData();
     body.set('removePassword', '1');
     if (await patchPage(id, body)) closePasswordEdit();
+  };
+
+  const handleToggleIndexable = async (page: HostedPage) => {
+    if (
+      !page.indexable &&
+      !confirm(
+        `Let search engines index "${page.title}" and follow its links? ` +
+          'It can then show up in Google and other search results.'
+      )
+    ) {
+      return;
+    }
+    const body = new FormData();
+    body.set('indexable', page.indexable ? '0' : '1');
+    await patchPage(page.id, body);
   };
 
   const handleReplaceFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -504,6 +527,21 @@ export default function HtmlHosting() {
                 />
               </div>
             </div>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', margin: '4px 0 16px' }}>
+              <input
+                type="checkbox"
+                checked={indexable}
+                onChange={(e) => setIndexable(e.target.checked)}
+                style={{ width: '16px', height: '16px', marginTop: '2px' }}
+              />
+              <span>
+                <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>Let search engines index this page</span>
+                <span className="text-dim" style={{ display: 'block', fontSize: '0.8125rem' }}>
+                  Off by default: the page is sent with noindex, nofollow so it stays out of search results
+                  and its links pass no SEO value. Tick to allow indexing and followed links.
+                </span>
+              </span>
+            </label>
             <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '20px' }}>
               {uploading && progress && <ProgressBar progress={progress} />}
               <button type="submit" className="btn btn-primary" disabled={uploading}>
@@ -622,11 +660,18 @@ export default function HtmlHosting() {
                         </div>
                       </td>
                       <td>
-                        {page.hasPassword ? (
-                          <span className="badge badge-warning"><Lock size={11} /> Password</span>
-                        ) : (
-                          <span className="badge badge-success">Public</span>
-                        )}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                          {page.hasPassword ? (
+                            <span className="badge badge-warning"><Lock size={11} /> Password</span>
+                          ) : (
+                            <span className="badge badge-success">Public</span>
+                          )}
+                          {page.indexable && (
+                            <span className="badge badge-info" title="Search engines may index this page and follow its links">
+                              <Search size={11} /> Indexable
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="text-dim">{formatSize(page.sizeBytes)}</td>
                       <td className="text-dim">{page.ownerName}</td>
@@ -656,6 +701,20 @@ export default function HtmlHosting() {
                                 }}
                               >
                                 <KeyRound size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-icon btn-outline"
+                                title={
+                                  page.indexable
+                                    ? 'Search engines may index this page. Click to hide it again (noindex, nofollow)'
+                                    : 'Hidden from search engines (noindex, nofollow). Click to allow indexing'
+                                }
+                                aria-label={page.indexable ? 'Hide from search engines' : 'Allow search engines'}
+                                disabled={busyId === page.id}
+                                onClick={() => handleToggleIndexable(page)}
+                              >
+                                {page.indexable ? <Search size={15} /> : <SearchX size={15} />}
                               </button>
                               <button
                                 type="button"

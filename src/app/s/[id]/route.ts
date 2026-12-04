@@ -6,6 +6,11 @@
 //        protected and the visitor has not unlocked it yet.
 // POST — password form submit; sets the unlock cookie.
 //
+// Pages are kept out of search engines (X-Robots-Tag: noindex, nofollow)
+// unless the owner made the page indexable; then no robots header is sent
+// and the page's own <meta name="robots">, if any, decides. The password
+// prompt and error screens are always noindex.
+//
 // Uploaded HTML runs under `Content-Security-Policy: sandbox`, which
 // gives it an opaque origin: its scripts work, but they cannot read
 // ML Studio's cookies, storage or Firebase session on this domain.
@@ -121,9 +126,9 @@ export async function GET(req: NextRequest, { params }: Context) {
   }
 
   // Streamed, so the response is not bound by the 4.5 MB function payload limit.
-  return new Response(await getPageHtmlStream(page), {
-    headers: { ...BASE_HEADERS, 'Content-Security-Policy': PAGE_CSP },
-  });
+  const headers: Record<string, string> = { ...BASE_HEADERS, 'Content-Security-Policy': PAGE_CSP };
+  if (page.indexable) delete headers['X-Robots-Tag'];
+  return new Response(await getPageHtmlStream(page), { headers });
 }
 
 export async function POST(req: NextRequest, { params }: Context) {

@@ -6,6 +6,8 @@
 //            password        set / change the password
 //            removePassword  "1" → make the page public
 //            slug            custom link name; empty → back to the default link
+//            indexable       "1" → let search engines index the page and
+//                            follow its links; "0" → noindex, nofollow
 //          (Replacing the HTML goes through /api/html-hosting/uploads.)
 // DELETE — take the page down.
 //
@@ -53,6 +55,11 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     if (form.get('removePassword') === '1') changes.password = null;
     else if (password) changes.password = validatePassword(password);
 
+    const indexable = form.get('indexable');
+    if (indexable === '1' || indexable === '0') {
+      if ((indexable === '1') !== page.indexable) changes.indexable = indexable === '1';
+    }
+
     const slug = form.has('slug') ? validateSlug(form.get('slug')) : undefined;
     const slugChanged = slug !== undefined && slug !== page.slug;
 
@@ -65,6 +72,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     await logHostingActivity(caller, LogAction.HTML_PAGE_UPDATED, updated, {
       changed,
       passwordProtected: Boolean(updated.passwordHash),
+      indexable: updated.indexable,
     });
 
     return Response.json({ page: toHostedPage(updated, caller) });

@@ -30,6 +30,8 @@ export interface HostedPage {
   fileName: string;
   sizeBytes: number;
   hasPassword: boolean;
+  /** Search engines may index the page and follow its links (off by default). */
+  indexable: boolean;
   ownerUid: string;
   ownerName: string;
   createdAt: string; // ISO
